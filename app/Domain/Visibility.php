@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Domain;
+
+use App\Models\GiftList;
+use App\Models\Item;
+use App\Models\Reservation;
+use App\Models\Thread;
+use App\Models\User;
+use Closure;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Seul point d'entrée des règles de visibilité et de surprise (docs/CONTEXTE.md, § 2).
+ * Toute page, API ou e-mail qui montre une liste, une envie, une réservation ou l'auteur d'un message
+ * passe par ici : les données interdites ne sont même pas chargées.
+ */
+class Visibility
+{
+    public const SEE_RESERVATIONS = 'see_reservations';
+    public const SEE_RANKING = 'see_ranking';
+
+    /** @var list<Closure(User, GiftList): bool> Accès accordés par des modules (ex. le lutin et sa star). */
+    private array $moduleGrants = [];
+
+    /**
+     * Un module peut ouvrir une liste à quelqu'un hors des cercles partagés.
+     * Exemple (module stars, V1.1) : le lutin voit la liste de sa star, même d'un autre cercle.
+     *
+     * @param  Closure(User, GiftList): bool  $grant
+     */
+    public function grantFromModule(Closure $grant): void
+    {
+        $this->moduleGrants[] = $grant;
+    }
+
+    /** Le propriétaire ou l'un de ses parents (pour un profil enfant) : ceux qui gèrent la liste. */
+    public function canManage(User $viewer, GiftList $list): bool
+    {
+        return $viewer->id === $list->owner_id || $viewer->isGuardianOf($list->owner_id);
+    }
+
+    /**
+     * Voir une liste : la gérer, ou qu'elle soit publiée et que le lecteur partage avec son propriétaire
+     * au moins un des cercles invités à l'événement (ou qu'un module l'y autorise).
+     */
+    public function canView(User $viewer, GiftList $list): bool
+    {
+        if ($this->canManage($viewer, $list)) {
+            return true;
+        }
+        if (! $list->isPublished()) {
+            return false;
+        }
+
+        return $this->isInSharedCircle($viewer, $list);
+    }
+
+    private function isInSharedCircle(User $viewer, GiftList $list): bool
+    {
+        return $this->sharedCircleIds($viewer, $list)->isNotEmpty() || $this->grantedByModule($viewer, $list);
+    }
+
+    /**
+     * Les cercles invités à l'événement dont le lecteur et le propriétaire sont tous deux membres.
+     *
+     * @return Collection<int, int>
+     */
+    public function sharedCircleIds(User $viewer, GiftList $list): Collection
+    {
+        return DB::table('event_circles as ec')
+            ->join('circle_members as owner_m', function ($j) use ($list) {
+                $j->on('owner_m.circle_id', '=', 'ec.circle_id')->where('owner_m.user_id', $list->owner_id);
+            })
+            ->join('circle_members as viewer_m', function ($j) use ($viewer) {
+                $j->on('viewer_m.circle_id', '=', 'ec.circle_id')->where('viewer_m.user_id', $viewer->id);
+            })
+            ->where('ec.event_id', $list->event_id)
+            ->distinct()
+            ->pluck('ec.circle_id');
+    }
+
+    /**
+     * Les envies que ce lecteur peut voir, avec ou sans leurs réservations.
+     * - Le propriétaire lui-même : ni idées secrètes, ni réservations (elles ne sont même pas chargées).
+     * - Un parent qui gère la liste d'un enfant : tout, réservations comprises.
+     * - Un membre d'un cercle partagé : tout si la liste est publiée ; sur un brouillon ou une liste
+     *   masquée, seulement les idées secrètes (qu'il peut y glisser avant la publication).
+     * - Personne d'autre : rien.
+     * L'identité des réservants reste filtrée par reserverNameFor().
+     *
+     * @return Collection<int, Item>
+     */
+    public function visibleItems(User $viewer, GiftList $list): Collection
+    {
+        if ($viewer->id === $list->owner_id) {
+            return $list->items()->where('is_secret', false)->orderBy('id')->get()
+                ->each(fn (Item $item) => $item->setRelation('reservations', collect()));
+        }
+        $query = $list->items()->with('reservations')->orderBy('id');
+        if ($this->canManage($viewer, $list)) {
+            return $query->get();
+        }
+        if (! $this->isInSharedCircle($viewer, $list)) {
+            return collect();
+        }
+        if (! $list->isPublished()) {
+            $query->where('is_secret', true);
+        }
+
+        return $query->get();
+    }
+
+    /** Glisser une idée secrète : tout membre d'un cercle partagé, sauf le propriétaire, même sur un brouillon. */
+    public function canAddSecretIdea(User $viewer, GiftList $list): bool
+    {
+        return $viewer->id !== $list->owner_id && $this->isInSharedCircle($viewer, $list);
+    }
+
+    /**
+     * Nom d'un réservant tel qu'on peut le montrer : soi-même, les participants d'un cadeau commun
+     * (pour s'organiser), ou un « Je le prends » seulement avec le droit « Qui offre quoi ».
+     */
+    public function reserverNameFor(User $viewer, Reservation $reservation, GiftList $list): ?string
+    {
+        if ($viewer->id === $list->owner_id) {
+            return null;
+        }
+        if ($reservation->user_id === $viewer->id || $reservation->kind === Reservation::PART) {
+            return $reservation->user?->name;
+        }
+
+        return $this->canSeeReservers($viewer, $list) ? $reservation->user?->name : null;
+    }
+
+    /**
+     * Vue privilégiée « Qui offre quoi » : droit accordé dans un cercle, jamais sur sa propre liste
+     * (ni sur celle d'un enfant qu'on gère). Sur une liste non publiée, seules les envies déjà réservées
+     * apparaissent, jamais le reste du brouillon.
+     *
+     * @return Collection<int, Item>
+     */
+    public function privilegedOverview(User $viewer, GiftList $list): Collection
+    {
+        if (! $this->canSeeReservers($viewer, $list)) {
+            return collect();
+        }
+        $query = $list->items()->with('reservations.user')->orderBy('id');
+        if (! $list->isPublished()) {
+            $query->whereHas('reservations');
+        }
+
+        return $query->get();
+    }
+
+    public function canSeeReservers(User $viewer, GiftList $list): bool
+    {
+        // Jamais sur sa propre liste, ni sur celle d'un enfant qu'on gère.
+        if ($this->canManage($viewer, $list)) {
+            return false;
+        }
+        $circleIds = $this->sharedCircleIds($viewer, $list);
+
+        return $circleIds->isNotEmpty() && DB::table('circle_member_permissions')
+            ->where('user_id', $viewer->id)
+            ->where('permission', self::SEE_RESERVATIONS)
+            ->whereIn('circle_id', $circleIds)
+            ->exists();
+    }
+
+    /**
+     * Nom de l'auteur d'un fil tel qu'on peut le montrer à ce lecteur : null s'il est anonyme
+     * et que le lecteur n'est pas l'auteur. Vaut pour la page, l'API et les e-mails.
+     */
+    public function askerNameFor(User $viewer, Thread $thread): ?string
+    {
+        if ($thread->anonymous && $viewer->id !== $thread->asker_id) {
+            return null;
+        }
+
+        return $thread->asker?->name;
+    }
+
+    private function grantedByModule(User $viewer, GiftList $list): bool
+    {
+        foreach ($this->moduleGrants as $grant) {
+            if ($grant($viewer, $list)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

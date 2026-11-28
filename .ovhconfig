@@ -1,0 +1,5 @@
+app.engine.php=php
+http.firewall=none
+environment=production
+app.engine.version=8.4
+container.image=stable64
