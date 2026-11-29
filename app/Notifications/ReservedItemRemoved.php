@@ -22,10 +22,11 @@ class ReservedItemRemoved extends Notification
     /** @return array<string, mixed> */
     public function toArray(object $notifiable): array
     {
+        $list = $this->item->giftList;
+
         return [
-            'item_id' => $this->item->id,
-            'gift_list_id' => $this->item->gift_list_id,
-            'title' => $this->item->title,
+            'message' => "L'envie « {$this->item->title} » de {$list->owner->name}, que tu as réservée, a été retirée de sa liste. Tu peux libérer ta réservation.",
+            'link' => route('purchases'),
         ];
     }
 }

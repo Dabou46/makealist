@@ -18,7 +18,14 @@ class Event extends Model
 {
     use HasFactory;
 
-    public const TYPES = ['christmas', 'birthday', 'wedding', 'birth', 'housewarming', 'permanent'];
+    public const TYPES = [
+        'christmas' => 'Noël',
+        'birthday' => 'Anniversaire',
+        'wedding' => 'Mariage',
+        'birth' => 'Naissance',
+        'housewarming' => 'Crémaillère',
+        'permanent' => 'Liste permanente',
+    ];
     public const MODE_EVERYONE = 'everyone';
     public const MODE_RECIPIENTS = 'recipients';
 
@@ -32,6 +39,16 @@ class Event extends Model
     protected function casts(): array
     {
         return ['event_date' => 'date', 'archived_at' => 'datetime'];
+    }
+
+    public function typeLabel(): string
+    {
+        return self::TYPES[$this->type] ?? $this->type;
+    }
+
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
     }
 
     public function organizer(): BelongsTo

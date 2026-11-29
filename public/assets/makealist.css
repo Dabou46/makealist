@@ -1,0 +1,54 @@
+/* Makealist : compléments à la feuille de style de la version familiale (app.css), sans la modifier. */
+
+.brand img { flex: none; }
+.nav a.is-here { background: var(--green-soft); color: var(--green); }
+.nav .nav-cta { color: #fff; margin-left: 6px; }
+.nav .nav-cta:hover { color: #fff; }
+
+/* Guirlande neutre : les couleurs de la maison, sans thème de saison (le thème hivernal sera un module). */
+.lights { opacity: .8; }
+
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 20px; }
+.page-head h1 { margin: 0; }
+.page-head p { margin: 4px 0 0; }
+.kicker-line { color: var(--muted); font-size: .95rem; margin: 0 0 6px; }
+.kicker-line a { color: var(--muted); }
+
+/* Accueil : les événements */
+.events { display: grid; gap: 16px; margin-bottom: 22px; }
+@media (min-width: 760px) { .events { grid-template-columns: 1fr 1fr; } }
+.event-card { display: flex; align-items: flex-start; gap: 16px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; color: var(--ink); text-decoration: none; transition: transform .15s, box-shadow .15s; }
+.event-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); }
+.event-date { flex: none; width: 62px; border-radius: 16px; background: var(--red-soft); color: var(--red); text-align: center; padding: 8px 0 6px; line-height: 1.1; }
+.event-date strong { display: block; font-family: var(--serif); font-size: 1.6rem; }
+.event-date small { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.event-date.is-permanent { background: var(--green-soft); color: var(--green); display: grid; place-items: center; min-height: 62px; }
+.event-main { display: grid; gap: 2px; min-width: 0; }
+.event-main strong { font-family: var(--serif); font-size: 1.15rem; font-weight: 600; }
+.event-main .state { margin: 4px 0 0; }
+
+.circle-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.circle-card { display: grid; gap: 2px; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; color: var(--ink); text-decoration: none; }
+.circle-card strong { font-family: var(--serif); font-size: 1.1rem; }
+.circle-card:hover { box-shadow: var(--shadow-hover); }
+
+.onboarding ol { margin: 0 0 18px; padding-left: 1.2rem; display: grid; gap: 6px; }
+
+/* Formulaires à cases (cercles, personnes fêtées) */
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; }
+.field-error { color: #8c2f28; font-size: .9rem; font-weight: 400; }
+
+/* Cercle : membres */
+.member .tag.organizer { background: var(--green-soft); color: var(--green); }
+.member .tag.right { background: var(--gold-soft); color: #7a5a1c; }
+.member-actions .menu summary { white-space: nowrap; }
+
+/* Page d'accueil publique */
+.landing-steps { display: grid; gap: 16px; margin: 0 0 26px; }
+@media (min-width: 760px) { .landing-steps { grid-template-columns: repeat(2, 1fr); } }
+.landing-steps .card { margin: 0; }
+.landing-steps h2 { font-size: 1.15rem; }
+
+/* Bandeau « Liste publiée » : la pastille reste sur la ligne du titre, même à 375 px. */
+.pub-live .pub-title { display: block; }
+.pub-live .pub-title .status-dot { display: inline-block; margin-right: 8px; vertical-align: 1px; }

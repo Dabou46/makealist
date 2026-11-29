@@ -13,7 +13,7 @@ use App\Notifications\ReservedItemRemoved;
  */
 class ItemRemoval
 {
-    public const MESSAGE = 'Envie retirée de ta liste.';
+    public const MESSAGE = 'Envie retirée de la liste.';
 
     public function remove(User $actor, Item $item): string
     {
