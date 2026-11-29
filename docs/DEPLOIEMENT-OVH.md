@@ -55,7 +55,47 @@ makealist.be est réservé pour plus tard.
    `makealist/bin/cron-quotidien.php`, langage PHP 8.4, une fois par jour (par exemple à 6 h), journal par e-mail
    en cas d'erreur.
 
-## Chaque mise en ligne
+## Chaque mise en ligne : automatique
+
+Le workflow `.github/workflows/deploy.yml` s'exécute à chaque push sur `main` (donc à chaque PR fusionnée), et à la
+demande depuis l'onglet Actions (« Déploiement OVH » › Run workflow). Il :
+
+1. lance les tests ; s'ils échouent, rien n'est mis en ligne ;
+2. prépare `vendor/` avec `composer install --no-dev --optimize-autoloader` sur GitHub ;
+3. met le site en maintenance, envoie les fichiers par `rsync` en SSH (sans `.env`, `storage/`, `legacy/`, `tests/`) ;
+4. lance `php artisan migrate --force`, reconstruit les caches et remet le site en ligne (même si une étape a échoué).
+
+OVH n'a jamais besoin d'accéder au dépôt : plus de deploy key ni de webhook. Le déploiement Git du manager OVH
+et le webhook GitHub doivent être retirés pour ne pas écraser les fichiers en parallèle.
+
+### Mise en place (une seule fois)
+
+1. **Clé SSH dédiée**, sur votre ordinateur (pas de phrase de passe, elle ne sert qu'à GitHub) :
+   ```sh
+   ssh-keygen -t ed25519 -f makealist-deploy -N "" -C "github-actions makealist"
+   ```
+   Ajouter le contenu de `makealist-deploy.pub` à la fin de `~/.ssh/authorized_keys` sur OVH (en SSH :
+   `mkdir -p ~/.ssh && chmod 700 ~/.ssh`, coller la ligne, puis `chmod 600 ~/.ssh/authorized_keys`).
+2. **Empreinte du serveur**, sur votre ordinateur : `ssh-keyscan ssh.clusterXXX.hosting.ovh.net` (l'adresse SSH
+   indiquée dans l'espace client › Hébergements › FTP-SSH).
+3. **Secrets GitHub** (dépôt › Settings › Secrets and variables › Actions › New repository secret) :
+
+   | Secret | Valeur |
+   | --- | --- |
+   | `OVH_SSH_HOST` | serveur SSH, par exemple `ssh.cluster0XX.hosting.ovh.net` |
+   | `OVH_SSH_USER` | identifiant SSH/FTP OVH |
+   | `OVH_SSH_KEY` | contenu complet du fichier privé `makealist-deploy` |
+   | `OVH_KNOWN_HOSTS` | sortie de la commande `ssh-keyscan` de l'étape 2 |
+   | `OVH_PATH` | dossier du site depuis la racine SSH, par exemple `makealist` |
+
+   Variable facultative (onglet Variables) : `OVH_PHP`, si `php -v` en SSH n'affiche pas 8.4
+   (par exemple `/usr/local/php8.4/bin/php`).
+4. Supprimer ensuite les fichiers `makealist-deploy*` de votre ordinateur, ou les ranger avec vos accès.
+
+La première installation (`.env`, base, multisite pointant sur `makealist/public`) reste manuelle : le workflow
+s'arrête avec un message clair s'il ne trouve pas de `.env` sur OVH.
+
+## Mise en ligne à la main (secours)
 
 ```sh
 cd ~/makealist
@@ -66,3 +106,4 @@ php artisan migrate --force
 php artisan config:cache && php artisan route:cache && php artisan view:cache
 php artisan up
 ```
+

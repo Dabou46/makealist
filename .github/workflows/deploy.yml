@@ -1,0 +1,172 @@
+name: Déploiement OVH
+
+# À chaque push sur main (donc à chaque PR fusionnée), et à la demande depuis l'onglet Actions.
+# Le code est préparé ici (composer), envoyé par rsync en SSH, puis les migrations tournent sur OVH.
+# OVH n'a donc jamais besoin d'accéder au dépôt (privé) : pas de deploy key ni de webhook.
+#
+# Secrets à créer (Settings › Secrets and variables › Actions) : voir docs/DEPLOIEMENT-OVH.md
+#   OVH_SSH_HOST, OVH_SSH_USER, OVH_SSH_KEY, OVH_KNOWN_HOSTS, OVH_PATH
+# Variable facultative : OVH_PHP (binaire PHP côté OVH, « php » par défaut).
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Jamais deux déploiements en même temps ; un déploiement en cours n'est pas interrompu.
+concurrency:
+  group: deploiement-ovh
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    name: Tests avant déploiement
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.4'
+          extensions: dom, curl, libxml, mbstring, zip, pcntl, pdo, sqlite, pdo_sqlite
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Execute tests
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan test
+
+  deploy:
+    name: Mise en ligne sur makealist.foxlab.be
+    needs: tests
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://makealist.foxlab.be
+    env:
+      OVH_PHP: ${{ vars.OVH_PHP || 'php' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo, pdo_mysql
+          coverage: none
+
+      - name: Install production dependencies
+        run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction --no-progress
+
+      - name: Check secrets
+        env:
+          OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
+          OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
+          OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
+          OVH_KNOWN_HOSTS: ${{ secrets.OVH_KNOWN_HOSTS }}
+          OVH_PATH: ${{ secrets.OVH_PATH }}
+        run: |
+          missing=""
+          for name in OVH_SSH_HOST OVH_SSH_USER OVH_SSH_KEY OVH_KNOWN_HOSTS OVH_PATH; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets manquants :$missing (voir docs/DEPLOIEMENT-OVH.md)"
+            exit 1
+          fi
+
+      - name: Configure SSH
+        env:
+          OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
+          OVH_KNOWN_HOSTS: ${{ secrets.OVH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$OVH_SSH_KEY" > ~/.ssh/ovh
+          chmod 600 ~/.ssh/ovh
+          printf '%s\n' "$OVH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Maintenance mode
+        env:
+          OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
+          OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
+          OVH_PATH: ${{ secrets.OVH_PATH }}
+        run: |
+          # Au tout premier déploiement il n'y a encore rien sur OVH : on ne bloque pas.
+          ssh -i ~/.ssh/ovh "$OVH_SSH_USER@$OVH_SSH_HOST" \
+            "cd '$OVH_PATH' 2>/dev/null && [ -f artisan ] && [ -f .env ] && $OVH_PHP artisan down --retry=30 || true"
+
+      - name: Upload files
+        env:
+          OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
+          OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
+          OVH_PATH: ${{ secrets.OVH_PATH }}
+        run: |
+          # Les chemins exclus ne sont ni envoyés ni supprimés côté OVH :
+          # .env et storage/ (journaux, sessions, fichiers déposés) restent en place.
+          # bootstrap/cache est remplacé par celui préparé ici, puis les caches sont reconstruits sur OVH.
+          rsync -rlz --delete --checksum \
+            -e "ssh -i $HOME/.ssh/ovh" \
+            --exclude='/.git/' \
+            --exclude='/.github/' \
+            --include='/.env.example' \
+            --exclude='/.env' \
+            --exclude='/.env.*' \
+            --exclude='/storage/' \
+            --exclude='/public/storage' \
+            --exclude='/legacy/' \
+            --exclude='/tests/' \
+            --exclude='/node_modules/' \
+            --exclude='/composer.phar' \
+            ./ "$OVH_SSH_USER@$OVH_SSH_HOST:$OVH_PATH/"
+
+      - name: Migrations, caches and back online
+        env:
+          OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
+          OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
+          OVH_PATH: ${{ secrets.OVH_PATH }}
+        run: |
+          ssh -i ~/.ssh/ovh "$OVH_SSH_USER@$OVH_SSH_HOST" bash -se <<EOF
+          set -e
+          cd '$OVH_PATH'
+          if [ ! -f .env ]; then
+            echo "::error::.env absent sur OVH : faire la première installation (docs/DEPLOIEMENT-OVH.md)"
+            exit 1
+          fi
+          mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
+          $OVH_PHP -v | head -1
+          $OVH_PHP artisan migrate --force
+          $OVH_PHP artisan config:cache
+          $OVH_PHP artisan route:cache
+          $OVH_PHP artisan view:cache
+          $OVH_PHP artisan up
+          EOF
+
+      - name: Back online even if a step failed
+        if: failure()
+        env:
+          OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
+          OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
+          OVH_PATH: ${{ secrets.OVH_PATH }}
+        run: |
+          ssh -i ~/.ssh/ovh "$OVH_SSH_USER@$OVH_SSH_HOST" \
+            "cd '$OVH_PATH' 2>/dev/null && [ -f artisan ] && $OVH_PHP artisan up || true"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/ovh
