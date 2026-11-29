@@ -5,7 +5,8 @@ name: Déploiement OVH
 # OVH n'a donc jamais besoin d'accéder au dépôt (privé) : pas de deploy key ni de webhook.
 #
 # Secrets à créer (Settings › Secrets and variables › Actions) : voir docs/DEPLOIEMENT-OVH.md
-#   OVH_SSH_HOST, OVH_SSH_USER, OVH_SSH_KEY, OVH_KNOWN_HOSTS, OVH_PATH
+#   OVH_SSH_HOST, OVH_SSH_USER, OVH_SSH_KEY, OVH_DEPLOY_PATH
+#   (facultatif : OVH_KNOWN_HOSTS, empreinte du serveur ; sinon elle est lue à chaque déploiement)
 # Variable facultative : OVH_PHP (binaire PHP côté OVH, « php » par défaut).
 
 on:
@@ -78,11 +79,10 @@ jobs:
           OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
           OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
           OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
-          OVH_KNOWN_HOSTS: ${{ secrets.OVH_KNOWN_HOSTS }}
-          OVH_PATH: ${{ secrets.OVH_PATH }}
+          OVH_DEPLOY_PATH: ${{ secrets.OVH_DEPLOY_PATH }}
         run: |
           missing=""
-          for name in OVH_SSH_HOST OVH_SSH_USER OVH_SSH_KEY OVH_KNOWN_HOSTS OVH_PATH; do
+          for name in OVH_SSH_HOST OVH_SSH_USER OVH_SSH_KEY OVH_DEPLOY_PATH; do
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -91,31 +91,38 @@ jobs:
           fi
 
       - name: Configure SSH
+        id: ssh
         env:
+          OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
           OVH_SSH_KEY: ${{ secrets.OVH_SSH_KEY }}
           OVH_KNOWN_HOSTS: ${{ secrets.OVH_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$OVH_SSH_KEY" > ~/.ssh/ovh
           chmod 600 ~/.ssh/ovh
-          printf '%s\n' "$OVH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          if [ -n "$OVH_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$OVH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -T 15 "$OVH_SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null
+            [ -s ~/.ssh/known_hosts ] || { echo "::error::Serveur SSH injoignable : vérifier OVH_SSH_HOST"; exit 1; }
+          fi
           chmod 644 ~/.ssh/known_hosts
 
       - name: Maintenance mode
         env:
           OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
           OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
-          OVH_PATH: ${{ secrets.OVH_PATH }}
+          OVH_DEPLOY_PATH: ${{ secrets.OVH_DEPLOY_PATH }}
         run: |
           # Au tout premier déploiement il n'y a encore rien sur OVH : on ne bloque pas.
           ssh -i ~/.ssh/ovh "$OVH_SSH_USER@$OVH_SSH_HOST" \
-            "cd '$OVH_PATH' 2>/dev/null && [ -f artisan ] && [ -f .env ] && $OVH_PHP artisan down --retry=30 || true"
+            "cd '$OVH_DEPLOY_PATH' 2>/dev/null && [ -f artisan ] && [ -f .env ] && $OVH_PHP artisan down --retry=30 || true"
 
       - name: Upload files
         env:
           OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
           OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
-          OVH_PATH: ${{ secrets.OVH_PATH }}
+          OVH_DEPLOY_PATH: ${{ secrets.OVH_DEPLOY_PATH }}
         run: |
           # Les chemins exclus ne sont ni envoyés ni supprimés côté OVH :
           # .env et storage/ (journaux, sessions, fichiers déposés) restent en place.
@@ -133,17 +140,17 @@ jobs:
             --exclude='/tests/' \
             --exclude='/node_modules/' \
             --exclude='/composer.phar' \
-            ./ "$OVH_SSH_USER@$OVH_SSH_HOST:$OVH_PATH/"
+            ./ "$OVH_SSH_USER@$OVH_SSH_HOST:$OVH_DEPLOY_PATH/"
 
       - name: Migrations, caches and back online
         env:
           OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
           OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
-          OVH_PATH: ${{ secrets.OVH_PATH }}
+          OVH_DEPLOY_PATH: ${{ secrets.OVH_DEPLOY_PATH }}
         run: |
           ssh -i ~/.ssh/ovh "$OVH_SSH_USER@$OVH_SSH_HOST" bash -se <<EOF
           set -e
-          cd '$OVH_PATH'
+          cd '$OVH_DEPLOY_PATH'
           if [ ! -f .env ]; then
             echo "::error::.env absent sur OVH : faire la première installation (docs/DEPLOIEMENT-OVH.md)"
             exit 1
@@ -158,14 +165,14 @@ jobs:
           EOF
 
       - name: Back online even if a step failed
-        if: failure()
+        if: failure() && steps.ssh.outcome == 'success'
         env:
           OVH_SSH_HOST: ${{ secrets.OVH_SSH_HOST }}
           OVH_SSH_USER: ${{ secrets.OVH_SSH_USER }}
-          OVH_PATH: ${{ secrets.OVH_PATH }}
+          OVH_DEPLOY_PATH: ${{ secrets.OVH_DEPLOY_PATH }}
         run: |
           ssh -i ~/.ssh/ovh "$OVH_SSH_USER@$OVH_SSH_HOST" \
-            "cd '$OVH_PATH' 2>/dev/null && [ -f artisan ] && $OVH_PHP artisan up || true"
+            "cd '$OVH_DEPLOY_PATH' 2>/dev/null && [ -f artisan ] && $OVH_PHP artisan up || true"
 
       - name: Remove SSH key
         if: always()

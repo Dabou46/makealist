@@ -76,8 +76,9 @@ et le webhook GitHub doivent être retirés pour ne pas écraser les fichiers en
    ```
    Ajouter le contenu de `makealist-deploy.pub` à la fin de `~/.ssh/authorized_keys` sur OVH (en SSH :
    `mkdir -p ~/.ssh && chmod 700 ~/.ssh`, coller la ligne, puis `chmod 600 ~/.ssh/authorized_keys`).
-2. **Empreinte du serveur**, sur votre ordinateur : `ssh-keyscan ssh.clusterXXX.hosting.ovh.net` (l'adresse SSH
-   indiquée dans l'espace client › Hébergements › FTP-SSH).
+2. **Empreinte du serveur** (facultatif) : sans secret `OVH_KNOWN_HOSTS`, le workflow la lit à chaque déploiement
+   (`ssh-keyscan`). Pour la figer, lancer sur votre ordinateur `ssh-keyscan ssh.clusterXXX.hosting.ovh.net` et
+   coller la sortie dans ce secret.
 3. **Secrets GitHub** (dépôt › Settings › Secrets and variables › Actions › New repository secret) :
 
    | Secret | Valeur |
@@ -85,8 +86,10 @@ et le webhook GitHub doivent être retirés pour ne pas écraser les fichiers en
    | `OVH_SSH_HOST` | serveur SSH, par exemple `ssh.cluster0XX.hosting.ovh.net` |
    | `OVH_SSH_USER` | identifiant SSH/FTP OVH |
    | `OVH_SSH_KEY` | contenu complet du fichier privé `makealist-deploy` |
-   | `OVH_KNOWN_HOSTS` | sortie de la commande `ssh-keyscan` de l'étape 2 |
-   | `OVH_PATH` | dossier du site depuis la racine SSH, par exemple `makealist` |
+   | `OVH_DEPLOY_PATH` | dossier du site depuis la racine SSH, par exemple `makealist` |
+   | `OVH_KNOWN_HOSTS` | facultatif : sortie de la commande `ssh-keyscan` de l'étape 2 |
+
+   Mêmes noms que pour les autres applications déployées sur OVH.
 
    Variable facultative (onglet Variables) : `OVH_PHP`, si `php -v` en SSH n'affiche pas 8.4
    (par exemple `/usr/local/php8.4/bin/php`).
