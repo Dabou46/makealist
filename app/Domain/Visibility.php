@@ -95,10 +95,10 @@ class Visibility
     public function visibleItems(User $viewer, GiftList $list): Collection
     {
         if ($viewer->id === $list->owner_id) {
-            return $list->items()->where('is_secret', false)->orderBy('id')->get()
+            return $this->ordered($list->items()->where('is_secret', false))->get()
                 ->each(fn (Item $item) => $item->setRelation('reservations', collect()));
         }
-        $query = $list->items()->with('reservations')->orderBy('id');
+        $query = $this->ordered($list->items()->with('reservations'));
         if ($this->canManage($viewer, $list)) {
             return $query->get();
         }
@@ -110,6 +110,26 @@ class Visibility
         }
 
         return $query->get();
+    }
+
+    /** Une envie précise, selon les mêmes règles que visibleItems() (sert aux réservations et aux formulaires). */
+    public function canSeeItem(User $viewer, Item $item): bool
+    {
+        $list = $item->giftList;
+        if ($viewer->id === $list->owner_id) {
+            return ! $item->is_secret;
+        }
+        if ($this->canManage($viewer, $list)) {
+            return true;
+        }
+
+        return $this->isInSharedCircle($viewer, $list) && ($list->isPublished() || $item->is_secret);
+    }
+
+    /** Les envies n°1 d'abord (les idées secrètes, sans niveau, comptent comme « ça me ferait plaisir »). */
+    private function ordered($query)
+    {
+        return $query->orderByRaw('coalesce(priority, 2)')->orderBy('id');
     }
 
     /** Glisser une idée secrète : tout membre d'un cercle partagé, sauf le propriétaire, même sur un brouillon. */

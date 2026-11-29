@@ -27,6 +27,28 @@ class Circle extends Model
         return $this->belongsToMany(Event::class, 'event_circles');
     }
 
+    public function hasMember(User $user): bool
+    {
+        return $this->members()->whereKey($user->id)->exists();
+    }
+
+    public function isOrganizer(User $user): bool
+    {
+        return $this->members()->whereKey($user->id)->wherePivot('role', self::ROLE_ORGANIZER)->exists();
+    }
+
+    public function hasPermission(User $user, string $permission): bool
+    {
+        return DB::table('circle_member_permissions')
+            ->where(['circle_id' => $this->id, 'user_id' => $user->id, 'permission' => $permission])->exists();
+    }
+
+    public function revoke(User $user, string $permission): void
+    {
+        DB::table('circle_member_permissions')
+            ->where(['circle_id' => $this->id, 'user_id' => $user->id, 'permission' => $permission])->delete();
+    }
+
     public function addMember(User $user, string $role = self::ROLE_MEMBER): void
     {
         $this->members()->syncWithoutDetaching([$user->id => ['role' => $role, 'joined_at' => now()]]);
