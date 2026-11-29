@@ -32,6 +32,9 @@ Modèle de référence : `.github/workflows/deploy.yml` et `docs/DEPLOIEMENT-OVH
 - **Jamais envoyés ni écrasés** : `.env`, `storage/`, `.git/`, `.github/`, `tests/`, et tout dossier de référence
   non déployable. Le `.env` est posé à la main une seule fois sur le serveur ; sans lui, le workflow s'arrête.
 - **Première installation manuelle**, une fois par projet : multisite pointé sur `<dossier>/public` avec SSL, base
-  MySQL, `.env`, clé SSH, secrets, version PHP dans `.ovhconfig`, tâche planifiée quotidienne si besoin.
+  MySQL, `.env`, clé SSH, secrets, version PHP dans `.ovhconfig` **et** `public/.ovhconfig` (OVH lit celui du dossier racine du multisite ; sinon
+  erreur 500 sans rien dans `storage/logs`), tâche planifiée quotidienne si besoin.
+- **Erreur 500 sans `storage/logs/laravel.log`** : la panne est avant Laravel (version PHP web, `vendor/` absent,
+  droits). Regarder les journaux d'erreurs du manager OVH (Statistiques et logs), pas seulement `storage/logs`.
 - Après un changement : donner le lien de la PR, puis vérifier le run « Déploiement OVH » après la fusion et dire
   s'il est vert. Lister les fichiers modifiés ; rien n'est à envoyer à la main.
