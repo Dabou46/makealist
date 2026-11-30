@@ -78,6 +78,19 @@ class Event extends Model
             ->exists();
     }
 
+    /**
+     * Décor de Noël (guirlande, logo au houx, couleurs sapin) : seulement pour un événement de type Noël.
+     * Le module « winter_theme » est actif par défaut ; il n'est coupé que s'il a été désactivé explicitement
+     * (un Noël importé de la version familiale, sans ligne dans event_modules, garde donc son décor).
+     */
+    public function usesChristmasTheme(): bool
+    {
+        return $this->type === 'christmas'
+            && ! DB::table('event_modules')
+                ->where(['event_id' => $this->id, 'module' => 'winter_theme', 'enabled' => false])
+                ->exists();
+    }
+
     /** Peut-on avoir une liste pour cet événement ? */
     public function acceptsListFrom(User $owner): bool
     {

@@ -138,6 +138,7 @@ jobs:
             --exclude='/public/storage' \
             --exclude='/legacy/' \
             --exclude='/tests/' \
+            --exclude='/tools/' \
             --exclude='/node_modules/' \
             --exclude='/composer.phar' \
             ./ "$OVH_SSH_USER@$OVH_SSH_HOST:$OVH_DEPLOY_PATH/"

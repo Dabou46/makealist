@@ -10,7 +10,8 @@
   <form method="post" action="{{ $event->exists ? route('events.update', $event) : route('events.store') }}" class="form" id="event-form">
     @csrf @if ($event->exists) @method('put') @endif
     <label>Occasion
-      <select name="type" id="f-type">
+      <select name="type" id="f-type" required>
+        @unless (old('type', $event->type))<option value="" selected disabled>Choisis l'occasion…</option>@endunless
         @foreach ($types as $value => $label)<option value="{{ $value }}" @selected(old('type', $event->type) === $value)>{{ $label }}</option>@endforeach
       </select>
     </label>

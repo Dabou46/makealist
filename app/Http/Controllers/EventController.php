@@ -15,7 +15,7 @@ class EventController extends Controller
     public function create(Request $request)
     {
         return view('events.form', $this->formData($request, new Event([
-            'type' => $request->query('type', 'christmas'),
+            'type' => array_key_exists((string) $request->query('type'), Event::TYPES) ? $request->query('type') : null,
         ])));
     }
 

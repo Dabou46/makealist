@@ -1,7 +1,7 @@
 @extends('layouts.app', ['title' => 'Accueil'])
 @section('content')
 <section class="hero">
-  <p class="hero-kicker">Makealist</p>
+  <p class="hero-kicker">Content de te revoir</p>
   <h1>Bonjour {{ $me->name }}</h1>
   <p class="hero-text">
     @if ($circles->isEmpty())
@@ -12,13 +12,16 @@
       {{ plural($events->count(), 'événement') }} en cours dans tes cercles.
     @endif
   </p>
-  <div class="inline-forms">
-    @if ($circles->isEmpty())
-      <a class="btn primary" href="{{ route('circles.create') }}">Créer mon premier cercle</a>
-    @else
-      <a class="btn primary" href="{{ route('events.create') }}">{{ icon('plus') }} Nouvel événement</a>
-    @endif
-  </div>
+  @if ($circles->isEmpty())
+    <div class="inline-forms"><a class="btn primary" href="{{ route('circles.create') }}">Créer mon premier cercle</a></div>
+  @else
+    {{-- Démarrage rapide : chaque occasion pré-remplit le formulaire du nouvel événement. --}}
+    <div class="quick-start" aria-label="Nouvel événement">
+      @foreach (\App\Models\Event::TYPES as $type => $label)
+        <a href="{{ route('events.create', ['type' => $type]) }}">@include('partials.occasion-icon', ['type' => $type]) {{ $label }}</a>
+      @endforeach
+    </div>
+  @endif
 </section>
 
 @if ($notifications->isNotEmpty())
@@ -40,6 +43,7 @@
     <a class="event-card" href="{{ route('events.show', $e->event) }}">
       @include('partials.event-date', ['event' => $e->event])
       <span class="event-main">
+        <span class="event-type">{{ $e->event->typeLabel() }}</span>
         <strong>{{ $e->event->name }}</strong>
         <span class="muted">@include('partials.when', ['event' => $e->event])</span>
         @if ($e->canHaveList)
