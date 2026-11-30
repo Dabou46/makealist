@@ -63,7 +63,12 @@ demande depuis l'onglet Actions (« Déploiement OVH » › Run workflow). Il :
 1. lance les tests ; s'ils échouent, rien n'est mis en ligne ;
 2. prépare `vendor/` avec `composer install --no-dev --optimize-autoloader` sur GitHub ;
 3. met le site en maintenance, envoie les fichiers par `rsync` en SSH (sans `.env`, `storage/`, `legacy/`, `tests/`) ;
-4. lance `php artisan migrate --force`, reconstruit les caches et remet le site en ligne (même si une étape a échoué).
+4. lance `php artisan migrate --force`, vide les caches (`optimize:clear`), met en cache les routes seulement, et
+   remet le site en ligne (même si une étape a échoué).
+
+**Jamais de `config:cache` ni de `view:cache` sur le mutualisé** : le chemin du site vu en SSH n'est pas celui vu par
+le serveur web. Un cache de configuration fige les chemins SSH (journaux, vues compilées, cache) ; le site répond
+alors 500 sans rien écrire dans `storage/logs` (constaté le 30/11/2026, réglé par `php artisan config:clear`).
 
 OVH n'a jamais besoin d'accéder au dépôt : plus de deploy key ni de webhook. Le déploiement Git du manager OVH
 et le webhook GitHub doivent être retirés pour ne pas écraser les fichiers en parallèle.
@@ -106,7 +111,7 @@ php artisan down
 git pull
 php composer.phar install --no-dev --optimize-autoloader
 php artisan migrate --force
-php artisan config:cache && php artisan route:cache && php artisan view:cache
+php artisan optimize:clear && php artisan route:cache
 php artisan up
 ```
 

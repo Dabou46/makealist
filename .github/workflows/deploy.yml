@@ -126,7 +126,7 @@ jobs:
         run: |
           # Les chemins exclus ne sont ni envoyés ni supprimés côté OVH :
           # .env et storage/ (journaux, sessions, fichiers déposés) restent en place.
-          # bootstrap/cache est remplacé par celui préparé ici, puis les caches sont reconstruits sur OVH.
+          # bootstrap/cache est remplacé par celui préparé ici, puis les caches sont vidés sur OVH.
           rsync -rlz --delete --checksum \
             -e "ssh -i $HOME/.ssh/ovh" \
             --exclude='/.git/' \
@@ -158,9 +158,10 @@ jobs:
           mkdir -p storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
           $OVH_PHP -v | head -1
           $OVH_PHP artisan migrate --force
-          $OVH_PHP artisan config:cache
+          # Pas de config:cache ni view:cache : sur OVH, le chemin vu en SSH diffère de celui vu par le site web,
+          # et un cache de config fige les chemins SSH (journaux, vues, cache) : le site répond 500 sans journal.
+          $OVH_PHP artisan optimize:clear
           $OVH_PHP artisan route:cache
-          $OVH_PHP artisan view:cache
           $OVH_PHP artisan up
           EOF
 

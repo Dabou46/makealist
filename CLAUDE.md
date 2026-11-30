@@ -21,7 +21,9 @@ Modèle de référence : `.github/workflows/deploy.yml` et `docs/DEPLOIEMENT-OVH
 - **Mise en ligne = fusion sur `main`.** Un workflow GitHub Actions `.github/workflows/deploy.yml` se déclenche à chaque
   push sur `main` (et à la demande, `workflow_dispatch`) : tests d'abord (échec = rien n'est envoyé), dépendances
   préparées sur GitHub (`composer install --no-dev --optimize-autoloader`), mode maintenance, envoi par `rsync` en SSH,
-  puis sur le serveur migrations, caches et remise en ligne (remise en ligne même si une étape échoue).
+  puis sur le serveur migrations, `optimize:clear` + `route:cache` et remise en ligne (même si une étape échoue).
+- **Jamais de `config:cache` ni de `view:cache` sur le mutualisé OVH** : le chemin vu en SSH diffère de celui du
+  site web, le cache fige les chemins SSH et le site répond 500 sans journal. Remède : `php artisan config:clear`.
 - **Jamais** le déploiement Git du manager OVH, ni webhook GitHub → OVH, ni deploy key : OVH n'accède jamais au dépôt
   (qui peut rester privé).
 - **Secrets GitHub, mêmes noms partout** (Settings › Secrets and variables › Actions) :
