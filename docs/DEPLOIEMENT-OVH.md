@@ -10,7 +10,7 @@ makealist.be est réservé pour plus tard.
 | Pas de processus permanent (`queue:work`) | Les e-mails sont mis en file d'attente en base, puis envoyés juste après chaque réponse (`RunQueueAfterResponse`). Un envoi raté est retenté à la visite suivante. |
 | Une seule tâche planifiée par jour | `bin/cron-quotidien.php` lance `php artisan makealist:daily` : reste de la file, nettoyage des jetons, puis les rappels. |
 | Le cron OVH exécute un fichier PHP, pas une commande | D'où `bin/cron-quotidien.php`. |
-| PHP 8.3 cassé par le correctif OVH du 21/10/2026 | PHP 8.4, déclaré dans `.ovhconfig`. |
+| PHP 8.3 cassé par le correctif OVH du 21/10/2026 | PHP 8.4, déclaré dans `.ovhconfig` **et** `public/.ovhconfig` : OVH lit celui du dossier racine du multisite (`public/`) ; sans lui, le site tourne avec la version PHP par défaut et répond 500 avant que Laravel puisse journaliser. |
 | Pas de service d'e-mail transactionnel pour l'instant | SMTP d'OVH via la couche e-mail de Laravel ; changer de service = changer `MAIL_*` dans `.env`. |
 | Erreurs fatales PHP invisibles dans la version familiale | Laravel les journalise dans `storage/logs/laravel.log`. |
 
@@ -24,7 +24,7 @@ makealist.be est réservé pour plus tard.
    cd ~
    git clone https://github.com/Dabou46/makealist.git makealist
    cd makealist
-   php -v                     # doit afficher 8.4 (sinon vérifier .ovhconfig)
+   php -v                     # doit afficher 8.4 en SSH (la version web, elle, vient de public/.ovhconfig)
    curl -sS https://getcomposer.org/installer | php
    php composer.phar install --no-dev --optimize-autoloader
    cp .env.example .env
