@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CircleController;
+use App\Http\Controllers\DrawController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\GuestController;
 use App\Http\Controllers\GiftListController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\InvitationController;
@@ -28,6 +30,14 @@ Route::post('/deconnexion', [AuthController::class, 'logout'])->name('logout')->
 // Invitations (le lien connecte aussi la personne invitée)
 Route::get('/invitation/{token}', [InvitationController::class, 'show'])->name('invitations.show');
 Route::post('/invitation/{token}', [InvitationController::class, 'accept'])->name('invitations.accept');
+
+// Invités sans compte (mariage, crémaillère) : le lien de l'événement, puis un lien personnel par réservation.
+Route::middleware('throttle:60,1')->group(function () {
+    Route::get('/invites/{token}', [GuestController::class, 'show'])->name('guests.show');
+    Route::post('/invites/{token}/envies/{item}', [GuestController::class, 'reserve'])->name('guests.reserve')->middleware('throttle:10,1');
+    Route::get('/invites/{token}/ma-reservation/{key}', [GuestController::class, 'mine'])->name('guests.mine');
+    Route::delete('/invites/{token}/ma-reservation/{key}', [GuestController::class, 'cancel'])->name('guests.cancel');
+});
 
 Route::middleware('auth')->group(function () {
     Route::post('/notifications/lues', [HomeController::class, 'readNotifications'])->name('notifications.read');
@@ -55,9 +65,14 @@ Route::middleware('auth')->group(function () {
     Route::get('/evenements/{event}/modifier', [EventController::class, 'edit'])->name('events.edit');
     Route::put('/evenements/{event}', [EventController::class, 'update'])->name('events.update');
     Route::post('/evenements/{event}/archiver', [EventController::class, 'archive'])->name('events.archive');
+    Route::post('/evenements/{event}/tirage', [DrawController::class, 'draw'])->name('events.draw');
+    Route::post('/evenements/{event}/tirage/decouvrir', [DrawController::class, 'reveal'])->name('events.reveal');
+    Route::post('/evenements/{event}/invites', [GuestController::class, 'toggleLink'])->name('events.guests');
     Route::get('/evenements/{event}/ma-liste', [GiftListController::class, 'mine'])->name('lists.mine');
     Route::get('/evenements/{event}/listes/{owner}', [GiftListController::class, 'show'])->name('lists.show');
     Route::post('/listes/{list}/publication', [GiftListController::class, 'publish'])->name('lists.publish');
+    Route::get('/listes/{list}/piocher', [GiftListController::class, 'pick'])->name('lists.pick');
+    Route::post('/listes/{list}/piocher', [GiftListController::class, 'copyPicked'])->name('lists.pick.store');
 
     // Envies et idées secrètes
     Route::get('/listes/{list}/envies/nouvelle', [ItemController::class, 'create'])->name('items.create');
@@ -71,6 +86,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/envies/{item}/reserver', [ReservationController::class, 'reserve'])->name('items.reserve');
     Route::post('/envies/{item}/liberer', [ReservationController::class, 'release'])->name('items.release');
     Route::post('/envies/{item}/complet', [ReservationController::class, 'toggleGroup'])->name('items.group');
+    Route::post('/reservations/{reservation}/verse', [ReservationController::class, 'togglePaid'])->name('reservations.paid');
     Route::post('/reservations/{reservation}/achete', [ReservationController::class, 'togglePurchased'])->name('reservations.purchased');
     Route::get('/mes-achats', PurchasesController::class)->name('purchases');
 });

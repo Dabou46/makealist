@@ -15,12 +15,14 @@ class Item extends Model
 
     protected $fillable = [
         'gift_list_id', 'created_by', 'title', 'description', 'price', 'url', 'shop',
-        'image_url', 'priority', 'is_secret', 'group_closed',
+        'image_url', 'priority', 'quantity', 'group_only', 'is_secret', 'group_closed',
     ];
+
+    protected $attributes = ['quantity' => 1, 'group_only' => false];
 
     protected function casts(): array
     {
-        return ['price' => 'decimal:2', 'is_secret' => 'boolean', 'group_closed' => 'boolean'];
+        return ['price' => 'decimal:2', 'quantity' => 'integer', 'is_secret' => 'boolean', 'group_only' => 'boolean', 'group_closed' => 'boolean'];
     }
 
     public function giftList(): BelongsTo

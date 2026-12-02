@@ -13,7 +13,9 @@
 @endphp
 <section class="card narrow">
   <h1>{{ $title }}</h1>
-  @if ($secret)
+  @if ($secret && $list->event->mode === 'surprise')
+    <p class="hint">Propose le cadeau à offrir à {{ $owner->name }} : les autres participants le verront et pourront mettre leur part. {{ $owner->name }} ne verra rien.</p>
+  @elseif ($secret)
     <p class="hint">Tu as repéré quelque chose qui ferait plaisir à {{ $owner->name }} ? Note-le ici : tes proches verront ton idée et pourront la réserver, sauf {{ $owner->name }}.</p>
   @endif
   @foreach ($errors->all() as $error)<p class="error">{{ $error }}</p>@endforeach
@@ -57,6 +59,22 @@
       @endforeach
     </fieldset>
     @endunless
+
+    @php($event = $list->event)
+    @if ($event->hasFeature('quantities') || $event->hasFeature('group_only'))
+    <fieldset class="item-options">
+      <legend>Comment l'offrir</legend>
+      @if ($event->hasFeature('quantities'))
+      <label class="qty-field">Nombre d'exemplaires <small>ex. 6 bodys, 8 verres : chacun réserve le nombre qu'il offre.</small>
+        <input type="number" name="quantity" min="1" max="99" value="{{ old('quantity', $item->quantity ?? 1) }}">
+      </label>
+      @endif
+      @if ($event->hasFeature('group_only'))
+      <label class="check"><input type="checkbox" name="group_only" value="1" @checked(old('group_only', $item->exists ? $item->group_only : $event->mode === 'surprise'))>
+        <span><strong>À financer à plusieurs</strong> <small>Pour un cadeau cher : pas de « Je le prends », chacun met ce qu'il veut et une jauge montre où en est la cagnotte.</small></span></label>
+      @endif
+    </fieldset>
+    @endif
 
     <div class="image-field">
       <label>Lien d'une photo <small>Facultatif, mais ça aide à reconnaître l'article.</small>

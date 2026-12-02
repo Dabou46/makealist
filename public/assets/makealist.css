@@ -335,3 +335,29 @@ fieldset { border-color: var(--line); border-radius: 8px; }
   background-size: 96px 10px, 96px 10px, 96px 10px, 100% 1px;
   opacity: .9;
 }
+
+/* ===== Types de liste ===== */
+.type-tagline { margin: -6px 0 4px; font-size: .92rem; }
+.type-tagline:empty { display: none; }
+.pick-list { display: grid; gap: 8px; }
+.pick-item { padding: 10px 12px; border: 1px solid #e6dece; border-radius: 10px; background: var(--card); }
+.pick-item small { display: block; color: var(--muted, #6b6f78); font-weight: 400; }
+.item-options { display: grid; gap: 12px; }
+.qty-field input { max-width: 120px; }
+.group-box .parts li .paid-form { margin-left: auto; }
+.paid-toggle { margin-left: auto; font: inherit; font-size: .8rem; padding: 2px 10px; border-radius: 999px; border: 1px dashed #cbbfa8; background: transparent; color: var(--muted); white-space: nowrap; }
+button.paid-toggle { cursor: pointer; }
+.paid-toggle.is-paid { border-style: solid; border-color: #9cc5ad; background: #e1efe6; color: #1f5a44; }
+.tag.over-budget { background: #fbe5de; color: #8a2f1f; }
+.qty-form { display: inline-flex; align-items: center; gap: 6px; }
+.qty-form select { padding: 5px 8px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--card); font: inherit; }
+.draw-card, .guest-card { margin-bottom: 22px; }
+.draw-card h2, .guest-card h2 { margin: 4px 0 6px; }
+.draw-admin { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.draw-admin p { margin: 0; }
+.permanent-link { margin: 0 0 14px; }
+.givers { margin-bottom: 20px; }
+.givers h2 { margin: 4px 0 6px; }
+.givers-list li { display: grid; gap: 2px; padding: 8px 0; border-top: 1px dashed var(--line); }
+.givers-list em { font-style: normal; margin-left: 4px; }
+.qty-form .btn { white-space: nowrap; }

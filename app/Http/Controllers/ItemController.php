@@ -116,6 +116,20 @@ class ItemController extends Controller
 
     private function validated(Request $request, bool $secret): array
     {
+        $data = $this->validatedFields($request, $secret);
+        $data['quantity'] = max(1, (int) ($data['quantity'] ?? 1));
+        $data['group_only'] = (bool) ($data['group_only'] ?? false);
+        // Une cagnotte porte sur un seul cadeau.
+        if ($data['group_only']) {
+            $data['quantity'] = 1;
+        }
+
+        return $data;
+    }
+
+    private function validatedFields(Request $request, bool $secret): array
+    {
+        $request->merge(['group_only' => $request->boolean('group_only')]);
         $request->merge([
             'price' => $request->filled('price') ? (parse_price($request->input('price')) ?? 'invalide') : null,
             'url' => $request->filled('url') ? (clean_url($request->input('url')) ?? 'invalide') : null,
@@ -130,7 +144,10 @@ class ItemController extends Controller
             'shop' => ['nullable', 'string', 'max:120'],
             'image_url' => ['nullable', 'url', 'max:2000'],
             'priority' => [$secret ? 'nullable' : 'required', 'integer', 'between:1,3'],
+            'quantity' => ['nullable', 'integer', 'between:1,99'],
+            'group_only' => ['nullable', 'boolean'],
         ], [
+            'quantity.*' => 'Le nombre d’exemplaires va de 1 à 99.',
             'title.*' => "Donne un nom à l'envie.",
             'price.*' => 'Le prix doit être un nombre (ex. 49,90).',
             'url.*' => "Le lien vers l'article n'est pas valide.",

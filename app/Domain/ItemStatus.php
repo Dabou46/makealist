@@ -12,6 +12,8 @@ class ItemStatus
     public const TAKEN = 'taken';
     public const GROUP_OPEN = 'group_open';
     public const GROUP_CLOSED = 'group_closed';
+    /** Plusieurs exemplaires : une partie est réservée, il en reste. */
+    public const PARTLY = 'partly';
 
     public static function of(Item $item): string
     {
@@ -20,15 +22,23 @@ class ItemStatus
             return self::FREE;
         }
         if ($reservations->contains(fn (Reservation $r) => $r->kind === Reservation::FULL)) {
-            return self::TAKEN;
+            return self::remaining($item) > 0 ? self::PARTLY : self::TAKEN;
         }
 
         return $item->group_closed ? self::GROUP_CLOSED : self::GROUP_OPEN;
     }
 
-    /** Encore possible d'y participer : libre, ou cadeau commun ouvert. */
+    /** Exemplaires encore libres (une envie simple : 1 ou 0). */
+    public static function remaining(Item $item): int
+    {
+        $taken = $item->reservations->where('kind', Reservation::FULL)->sum(fn (Reservation $r) => max(1, (int) $r->quantity));
+
+        return max(0, max(1, (int) $item->quantity) - $taken);
+    }
+
+    /** Encore possible d'y participer : libre, en partie réservée, ou cadeau commun ouvert. */
     public static function isAvailable(Item $item): bool
     {
-        return in_array(self::of($item), [self::FREE, self::GROUP_OPEN], true);
+        return in_array(self::of($item), [self::FREE, self::PARTLY, self::GROUP_OPEN], true);
     }
 }

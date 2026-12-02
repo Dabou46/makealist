@@ -16,6 +16,15 @@
   @case('housewarming')
     <path d="M8 22L24 9l16 13" /><path d="M12 19v20h24V19" fill="#fbe5de"/><rect x="20" y="27" width="8" height="12" fill="#fffdf8"/><path d="M33 13v-4h3v7"/>
     @break
+  @case('saint_nicolas')
+    <path d="M15 40V19c0-6 4-11 9-14 5 3 9 8 9 14v21z" fill="#fbe5de"/><path d="M24 12v14M18 19h12"/><path d="M12 40h24"/><circle cx="24" cy="5" r="1.4" fill="#d99a1e" stroke="none"/>
+    @break
+  @case('secret_santa')
+    <rect x="8" y="22" width="22" height="18" rx="2" fill="#e1efe6"/><path d="M19 22v18M8 29h22"/><path d="M19 22c-3-5-8-4-7-1s5 1 7 1c2 0 6 2 7-1s-4-4-7 1"/><path d="M34 14a5 5 0 1 1 5 5v3"/><circle cx="39" cy="27" r="1.4" fill="currentColor" stroke="none"/>
+    @break
+  @case('group_gift')
+    <rect x="12" y="20" width="24" height="20" rx="2" fill="#fbf0d5"/><path d="M24 20v20M12 28h24"/><path d="M24 20c-3-6-10-5-8-1s6 1 8 1c2 0 6 3 8-1s-5-5-8 1"/><circle cx="8" cy="12" r="3"/><circle cx="40" cy="12" r="3"/><path d="M4 22c0-4 2-6 4-6s4 2 4 6M36 22c0-4 2-6 4-6s4 2 4 6"/>
+    @break
   @default
     <path d="M14 8h20a2 2 0 0 1 2 2v30l-12-6-12 6V10a2 2 0 0 1 2-2z" fill="#e4e9f6"/><path d="M18 17l3 3 7-7"/><path d="M18 26h12"/>
 @endswitch

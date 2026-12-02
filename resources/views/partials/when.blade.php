@@ -2,7 +2,7 @@
 @if ($event->isArchived())
   Événement archivé
 @elseif (! $event->event_date)
-  Liste permanente
+  {{ $event->type === 'permanent' ? 'Liste permanente' : 'Sans date fixée' }}
 @else
   @php($d = days_until($event->event_date))
   @if ($d > 1) Dans {{ $d }} jours, le {{ date_fr($event->event_date) }}

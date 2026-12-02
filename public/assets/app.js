@@ -91,7 +91,7 @@
     chip.addEventListener('click', function () {
       itemChips.forEach(function (c) { c.classList.toggle('is-on', c === chip); });
       document.querySelectorAll('.item[data-status]').forEach(function (item) {
-        item.hidden = chip.dataset.items === 'free' && !/^(free|group_open)$/.test(item.dataset.status);
+        item.hidden = chip.dataset.items === 'free' && !/^(free|partly|group_open)$/.test(item.dataset.status);
       });
     });
   });

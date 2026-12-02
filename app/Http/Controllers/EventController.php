@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Draws;
 use App\Domain\EventPeople;
+use App\Domain\EventTypes;
 use App\Models\Event;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -14,8 +16,13 @@ class EventController extends Controller
 {
     public function create(Request $request)
     {
+        $type = EventTypes::exists($request->query('type')) ? $request->query('type') : null;
+        $default = $type ? (EventTypes::get($type)['default_date'] ?? null) : null;
+
         return view('events.form', $this->formData($request, new Event([
-            'type' => array_key_exists((string) $request->query('type'), Event::TYPES) ? $request->query('type') : null,
+            'type' => $type,
+            // Saint-Nicolas : le 6 décembre qui vient.
+            'event_date' => $default ? $this->nextOccurrence($default) : null,
         ])));
     }
 
@@ -28,11 +35,12 @@ class EventController extends Controller
         return redirect()->route('events.show', $event)->with('ok', 'Événement créé. Chacun peut maintenant préparer sa liste.');
     }
 
-    public function show(Request $request, Event $event, EventPeople $people)
+    public function show(Request $request, Event $event, EventPeople $people, Draws $draws)
     {
         $this->authorize('view', $event);
         $me = $request->user();
         $all = $people->for($me, $event);
+        $isRecipient = $event->recipients()->whereKey($me->id)->exists();
 
         return view('events.show', [
             'event' => $event,
@@ -43,6 +51,17 @@ class EventController extends Controller
             'canEdit' => $me->can('update', $event),
             'ready' => $all->filter(fn ($p) => $p->published && $p->count > 0)->count(),
             'total' => $all->count(),
+            // Tirage : seulement ce que ce lecteur a le droit de savoir (sa propre paire ; l'état global pour l'organisateur).
+            'draw' => $event->usesDraw() ? (object) [
+                'mine' => $draws->myDraw($event, $me),
+                'drawn' => $draws->isDrawn($event),
+                'canRedraw' => $draws->canRedraw($event),
+                'status' => $draws->status($event),
+                'participants' => $draws->participants($event)->count(),
+            ] : null,
+            // Lien des invités sans compte : l'organisateur et les personnes fêtées le gèrent.
+            'guestLink' => $event->hasFeature('guests') && ($me->can('update', $event) || $isRecipient)
+                ? ($event->guest_token ? route('guests.show', $event->guest_token) : '') : null,
         ]);
     }
 
@@ -81,7 +100,10 @@ class EventController extends Controller
 
         return [
             'event' => $event,
-            'types' => Event::TYPES,
+            'types' => EventTypes::labels(),
+            'typeInfo' => EventTypes::forForm(),
+            'children' => $people->where('is_managed', true)->pluck('id')->all(),
+            'stars' => $event->exists && $event->hasModule('stars'),
             'circles' => $circles,
             'people' => $people,
             'selectedCircles' => $event->exists ? $event->circles()->pluck('circles.id')->all() : $circles->pluck('id')->take(1)->all(),
@@ -93,10 +115,13 @@ class EventController extends Controller
     {
         $me = $request->user();
         $myCircleIds = $me->circles()->pluck('circles.id')->all();
+        $type = EventTypes::exists($request->input('type')) ? $request->input('type') : 'birthday';
+        $request->merge(['budget' => $request->filled('budget') ? (parse_price($request->input('budget')) ?? 'invalide') : null]);
         $data = $request->validate([
-            'type' => ['required', Rule::in(array_keys(Event::TYPES))],
+            'type' => ['required', Rule::in(array_keys(EventTypes::ALL))],
             'name' => ['required', 'string', 'max:120'],
-            'event_date' => ['nullable', 'date', Rule::requiredIf(fn () => $request->input('type') !== 'permanent')],
+            'event_date' => ['nullable', 'date', Rule::requiredIf(fn () => EventTypes::dateRule($type) === 'required')],
+            'budget' => ['nullable', 'numeric', 'min:1', 'max:10000'],
             'circles' => ['required', 'array', 'min:1'],
             'circles.*' => ['integer', Rule::in($myCircleIds)],
             'recipients' => ['array'],
@@ -105,25 +130,39 @@ class EventController extends Controller
             'name.*' => "Donne un nom à l'événement.",
             'event_date.*' => "Indique la date de l'événement.",
             'circles.*' => 'Choisis au moins un de tes cercles.',
+            'budget.*' => 'Le budget doit être un montant en euros (ex. 20).',
         ]);
-        $mode = $data['type'] === 'christmas' ? Event::MODE_EVERYONE : Event::MODE_RECIPIENTS;
-        $recipients = $data['type'] === 'permanent' ? [$me->id] : array_map('intval', $data['recipients'] ?? []);
+        $mode = EventTypes::mode($type);
+        $recipients = $type === 'permanent' ? [$me->id] : array_map('intval', $data['recipients'] ?? []);
         // Les personnes fêtées doivent faire partie des cercles invités.
         $allowed = DB::table('circle_members')->whereIn('circle_id', $data['circles'])->pluck('user_id')->all();
         $recipients = array_values(array_intersect($recipients, array_merge($allowed, [$me->id])));
-        if ($mode === Event::MODE_RECIPIENTS && ! $recipients) {
-            back()->withInput()->withErrors(['recipients' => 'Choisis la ou les personnes fêtées.'])->throwResponse();
+        $error = match (true) {
+            $mode === Event::MODE_DRAW && count($recipients) < 3 => 'Choisis au moins trois participants pour le tirage au sort.',
+            $mode === Event::MODE_SURPRISE && in_array($me->id, $recipients, true) => 'Tu ne peux pas organiser un cadeau commun pour toi-même : la surprise serait gâchée.',
+            $mode === Event::MODE_SURPRISE && count($recipients) !== 1 => 'Choisis la personne à qui vous offrez le cadeau.',
+            $mode !== Event::MODE_EVERYONE && ! $recipients => 'Choisis la ou les personnes fêtées.',
+            default => null,
+        };
+        if ($error) {
+            back()->withInput()->withErrors(['recipients' => $error])->throwResponse();
+        }
+        // Une fois le tirage fait, la liste des participants ne bouge plus (sinon le tirage serait faux).
+        if ($event && $mode === Event::MODE_DRAW && $event->draws()->exists()) {
+            $recipients = $event->recipients()->pluck('users.id')->all();
         }
 
         return [
             'event' => [
-                'type' => $data['type'],
+                'type' => $type,
                 'name' => trim($data['name']),
-                'event_date' => $data['type'] === 'permanent' ? null : $data['event_date'],
+                'event_date' => EventTypes::dateRule($type) === 'none' ? null : ($data['event_date'] ?? null),
                 'mode' => $mode,
+                'budget' => EventTypes::has($type, 'budget') ? ($data['budget'] ?? null) : null,
             ],
             'circles' => array_map('intval', $data['circles']),
-            'recipients' => $mode === Event::MODE_RECIPIENTS ? $recipients : [],
+            'recipients' => $mode === Event::MODE_EVERYONE ? [] : $recipients,
+            'stars' => EventTypes::has($type, 'stars') && $request->boolean('stars'),
         ];
     }
 
@@ -138,5 +177,23 @@ class EventController extends Controller
                 ]);
             }
         }
+        // Noël : le tirage des étoiles est une option, qu'on ne retire plus une fois le tirage fait.
+        if ($event->hasFeature('stars') && ! $event->draws()->exists()) {
+            DB::table('event_modules')->updateOrInsert(
+                ['event_id' => $event->id, 'module' => 'stars'],
+                ['enabled' => $data['stars'], 'updated_at' => now(), 'created_at' => now()]
+            );
+        }
+    }
+
+    /** « 12-06 » → la prochaine date du 6 décembre. */
+    private function nextOccurrence(string $monthDay): string
+    {
+        $date = \Illuminate\Support\Carbon::parse(now()->format('Y').'-'.$monthDay)->startOfDay();
+        if ($date->isPast() && ! $date->isToday()) {
+            $date->addYear();
+        }
+
+        return $date->format('Y-m-d');
     }
 }

@@ -17,6 +17,7 @@ class HomeController extends Controller
             return view('welcome');
         }
         $circleIds = $me->circles()->pluck('circles.id');
+        // Un cadeau commun n'apparaît jamais chez la personne à qui il est destiné.
         $events = Event::query()
             ->where(fn ($q) => $q
                 ->whereIn('id', DB::table('event_circles')->whereIn('circle_id', $circleIds)->select('event_id'))
@@ -24,6 +25,7 @@ class HomeController extends Controller
                 ->orWhere('organizer_id', $me->id))
             ->whereNull('archived_at')
             ->get()
+            ->reject(fn (Event $e) => $e->isSurpriseFor($me))
             ->sortBy(fn (Event $e) => $e->event_date?->timestamp ?? PHP_INT_MAX)
             ->values();
         $myLists = GiftList::where('owner_id', $me->id)->whereIn('event_id', $events->pluck('id'))->get()->keyBy('event_id');

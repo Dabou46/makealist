@@ -20,12 +20,13 @@ class ReservationController extends Controller
             return $this->back($request, $item, 'err', 'La participation doit être un montant (ex. 20).');
         }
         try {
-            $this->reservations->reserve($request->user(), $item, $kind, $amount, $request->string('note')->trim()->toString());
+            $this->reservations->reserve($request->user(), $item, $kind, $amount, $request->string('note')->trim()->toString(),
+                max(1, (int) $request->input('quantity', 1)));
         } catch (Refused $e) {
             return $this->back($request, $item, 'err', $e->getMessage());
         }
 
-        return $this->back($request, $item, 'party', $kind === Reservation::FULL
+        return $this->back($request, $item, 'party', $kind === Reservation::FULL && ! $item->group_only
             ? 'Réservé ! Personne d\'autre ne pourra le prendre.'
             : 'Ta participation est enregistrée, merci pour le coup de main !');
     }
@@ -51,6 +52,14 @@ class ReservationController extends Controller
         }
 
         return $this->back($request, $item, 'ok', $closed ? 'Cadeau commun marqué complet.' : 'Le cadeau commun est rouvert aux participations.');
+    }
+
+    public function togglePaid(Request $request, Reservation $reservation)
+    {
+        $paid = $this->reservations->togglePaid($request->user(), $reservation);
+        $item = $reservation->item()->withTrashed()->first();
+
+        return $this->back($request, $item, 'ok', $paid ? 'Part notée comme versée.' : 'Part notée comme pas encore versée.');
     }
 
     public function togglePurchased(Request $request, Reservation $reservation)

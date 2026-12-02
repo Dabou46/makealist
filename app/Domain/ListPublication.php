@@ -3,6 +3,7 @@
 namespace App\Domain;
 
 use App\Mail\ListPublishedMail;
+use App\Models\Event;
 use App\Models\GiftList;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -54,6 +55,12 @@ class ListPublication
      */
     public function announceRecipients(GiftList $list, User $actor): Collection
     {
+        // Tirage au sort : seule la personne qui a tiré l'auteur peut voir sa liste.
+        if ($list->event->mode === Event::MODE_DRAW) {
+            return User::whereIn('id', DB::table('draws')->where('event_id', $list->event_id)
+                ->where('receiver_id', $list->owner_id)->select('giver_id'))
+                ->whereKeyNot($actor->id)->whereNotNull('email')->where('notify_email', true)->get();
+        }
         $circleIds = DB::table('event_circles as ec')
             ->join('circle_members as m', 'm.circle_id', '=', 'ec.circle_id')
             ->where('ec.event_id', $list->event_id)
