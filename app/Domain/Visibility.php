@@ -2,6 +2,7 @@
 
 namespace App\Domain;
 
+use App\Models\Event;
 use App\Models\GiftList;
 use App\Models\Item;
 use App\Models\Reservation;
@@ -47,6 +48,9 @@ class Visibility
      */
     public function canView(User $viewer, GiftList $list): bool
     {
+        if ($this->isHiddenSurprise($viewer, $list)) {
+            return false;
+        }
         if ($this->canManage($viewer, $list)) {
             return true;
         }
@@ -57,9 +61,32 @@ class Visibility
         return $this->isInSharedCircle($viewer, $list);
     }
 
+    /**
+     * Le public d'une liste, hors de ceux qui la gèrent :
+     * - tirage au sort (Secret Santa) : seulement celui qui a tiré son propriétaire ;
+     * - sinon : les membres d'un cercle partagé, plus celui qui l'a tirée comme étoile (Noël), ou un module.
+     */
     private function isInSharedCircle(User $viewer, GiftList $list): bool
     {
-        return $this->sharedCircleIds($viewer, $list)->isNotEmpty() || $this->grantedByModule($viewer, $list);
+        $event = $list->event;
+        if ($event?->mode === Event::MODE_DRAW) {
+            return $this->draws()->gives($list->event_id, $viewer->id, $list->owner_id);
+        }
+
+        return $this->sharedCircleIds($viewer, $list)->isNotEmpty()
+            || ($event?->usesDraw() && $this->draws()->gives($list->event_id, $viewer->id, $list->owner_id))
+            || $this->grantedByModule($viewer, $list);
+    }
+
+    /** Cadeau commun : la personne fêtée ne voit ni l'événement ni sa « liste », que les autres remplissent. */
+    public function isHiddenSurprise(User $viewer, GiftList $list): bool
+    {
+        return $list->event !== null && $viewer->id === $list->owner_id && $list->event->isSurpriseFor($viewer);
+    }
+
+    private function draws(): Draws
+    {
+        return app(Draws::class);
     }
 
     /**
@@ -94,6 +121,9 @@ class Visibility
      */
     public function visibleItems(User $viewer, GiftList $list): Collection
     {
+        if ($this->isHiddenSurprise($viewer, $list)) {
+            return collect();
+        }
         if ($viewer->id === $list->owner_id) {
             return $this->ordered($list->items()->where('is_secret', false))->get()
                 ->each(fn (Item $item) => $item->setRelation('reservations', collect()));
@@ -116,6 +146,9 @@ class Visibility
     public function canSeeItem(User $viewer, Item $item): bool
     {
         $list = $item->giftList;
+        if ($this->isHiddenSurprise($viewer, $list)) {
+            return false;
+        }
         if ($viewer->id === $list->owner_id) {
             return ! $item->is_secret;
         }
@@ -147,11 +180,46 @@ class Visibility
         if ($viewer->id === $list->owner_id) {
             return null;
         }
-        if ($reservation->user_id === $viewer->id || $reservation->kind === Reservation::PART) {
-            return $reservation->user?->name;
+        // Invité sans compte (mariage, crémaillère) : son prénom, marqué comme tel.
+        $name = $reservation->user_id === null ? $reservation->guest_name.' (invité)' : $reservation->user?->name;
+        if (($reservation->user_id !== null && $reservation->user_id === $viewer->id) || $reservation->kind === Reservation::PART) {
+            return $name;
         }
 
-        return $this->canSeeReservers($viewer, $list) ? $reservation->user?->name : null;
+        return $this->canSeeReservers($viewer, $list) ? $name : null;
+    }
+
+    /**
+     * Mariage (décision de David, 2026-12-02) : à partir du lendemain de la date, les mariés (et qui gère
+     * leur liste) voient qui a offert quoi, avec le mot laissé, pour les remerciements. Jamais avant.
+     */
+    public function revealsGivers(GiftList $list): bool
+    {
+        $event = $list->event;
+
+        return $event !== null && $event->type === 'wedding' && $event->event_date !== null
+            && $event->event_date->lt(now()->startOfDay());
+    }
+
+    /**
+     * « Qui nous a offert quoi » pour les mariés, après la date : les envies réservées et leurs réservants.
+     * Vide pour tout autre lecteur, tout autre type, ou avant la date.
+     *
+     * @return Collection<int, Item>
+     */
+    public function giversFor(User $viewer, GiftList $list): Collection
+    {
+        if (! $this->canManage($viewer, $list) || ! $this->revealsGivers($list)) {
+            return collect();
+        }
+
+        return $list->items()->whereHas('reservations')->with('reservations.user:id,name')->orderBy('id')->get();
+    }
+
+    /** Nom d'un réservant pour les mariés, une fois la date passée (voir giversFor). */
+    public function giverName(Reservation $reservation): string
+    {
+        return $reservation->user_id === null ? (string) $reservation->guest_name : (string) $reservation->user?->name;
     }
 
     /**
@@ -177,7 +245,7 @@ class Visibility
     public function canSeeReservers(User $viewer, GiftList $list): bool
     {
         // Jamais sur sa propre liste, ni sur celle d'un enfant qu'on gère.
-        if ($this->canManage($viewer, $list)) {
+        if ($this->canManage($viewer, $list) || $list->event?->mode === Event::MODE_DRAW) {
             return false;
         }
         $circleIds = $this->sharedCircleIds($viewer, $list);

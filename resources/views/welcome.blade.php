@@ -102,14 +102,7 @@
   <p class="w-kicker">Pour toutes les occasions</p>
   <h2 class="w-title">Une liste par occasion, et une qui reste toujours ouverte.</h2>
   <div class="occasions">
-    @foreach ([
-      ['christmas', 'Noël', 'Chacun fait sa liste et tout le monde offre à tout le monde. Le seul moment où le site sort les guirlandes.'],
-      ['birthday', 'Anniversaire', 'Seules les personnes fêtées font une liste. Pratique pour un anniversaire à deux, ou pour des jumeaux.'],
-      ['birth', 'Naissance', 'La liste du bébé, tenue par les parents, avec les cadeaux communs pour les gros achats.'],
-      ['wedding', 'Mariage', 'Une liste pour les mariés, à partager avec les deux familles et les amis.'],
-      ['housewarming', 'Crémaillère', 'De quoi équiper la nouvelle maison sans recevoir trois grille-pain.'],
-      ['permanent', 'Liste permanente', 'Sans date : une liste toujours à jour, pour qu’on sache quoi t’offrir à tout moment.'],
-    ] as [$type, $label, $text])
+    @foreach (\App\Domain\EventTypes::ALL as $type => ['label' => $label, 'tagline' => $text])
       <article class="occasion occasion-{{ $type }}">
         <span class="occasion-ico" aria-hidden="true">@include('partials.occasion-icon', ['type' => $type])</span>
         <h3>{{ $label }}</h3>

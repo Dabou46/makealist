@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domain\EventTypes;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,37 +14,60 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * Une occasion (Noël, anniversaire, mariage…) ouverte à un ou plusieurs cercles.
  * Mode everyone : chaque membre des cercles invités peut faire sa liste.
  * Mode recipients : seules les personnes fêtées (event_recipients) ont une liste.
+ * Modes draw et surprise, et ce que chaque type propose : voir App\Domain\EventTypes et docs/TYPES-DE-LISTE.md.
  */
 class Event extends Model
 {
     use HasFactory;
 
-    public const TYPES = [
-        'christmas' => 'Noël',
-        'birthday' => 'Anniversaire',
-        'wedding' => 'Mariage',
-        'birth' => 'Naissance',
-        'housewarming' => 'Crémaillère',
-        'permanent' => 'Liste permanente',
-    ];
     public const MODE_EVERYONE = 'everyone';
     public const MODE_RECIPIENTS = 'recipients';
+    /** Tirage au sort : chaque participant (event_recipients) ne voit que la liste de la personne tirée. */
+    public const MODE_DRAW = 'draw';
+    /** Cadeau commun : la personne fêtée (event_recipients) ne voit pas l'événement. */
+    public const MODE_SURPRISE = 'surprise';
 
     /** Modules activés par défaut selon le type d'événement (chacun reste désactivable). */
     public const DEFAULT_MODULES = [
-        'christmas' => ['advent', 'stars', 'winter_theme', 'game'],
+        'christmas' => ['advent', 'winter_theme', 'game'],
     ];
 
-    protected $fillable = ['type', 'name', 'event_date', 'mode', 'organizer_id', 'archived_at'];
+    protected $fillable = ['type', 'name', 'event_date', 'mode', 'budget', 'organizer_id', 'archived_at'];
+
+    protected $hidden = ['guest_token'];
 
     protected function casts(): array
     {
-        return ['event_date' => 'date', 'archived_at' => 'datetime'];
+        return ['event_date' => 'date', 'archived_at' => 'datetime', 'budget' => 'decimal:2'];
     }
 
     public function typeLabel(): string
     {
-        return self::TYPES[$this->type] ?? $this->type;
+        return EventTypes::label($this->type);
+    }
+
+    /** Une fonction du type (quantités, cagnotte par article, invités…), voir EventTypes. */
+    public function hasFeature(string $feature): bool
+    {
+        return EventTypes::has($this->type, $feature);
+    }
+
+    /** Cadeau commun : la personne fêtée ne doit rien en savoir, pas même l'existence de l'événement. */
+    public function isSurpriseFor(User $user): bool
+    {
+        return $this->mode === self::MODE_SURPRISE && $this->organizer_id !== $user->id
+            && $this->recipients()->whereKey($user->id)->exists();
+    }
+
+    public function draws(): HasMany
+    {
+        return $this->hasMany(Draw::class);
+    }
+
+    /** Tirage au sort en cours : Secret Santa, ou Noël avec le module « stars ». */
+    public function usesDraw(): bool
+    {
+        return $this->mode === self::MODE_DRAW || ($this->hasFeature('stars') && $this->hasModule('stars'));
     }
 
     public function isArchived(): bool
@@ -94,7 +118,7 @@ class Event extends Model
     /** Peut-on avoir une liste pour cet événement ? */
     public function acceptsListFrom(User $owner): bool
     {
-        if ($this->mode === self::MODE_RECIPIENTS) {
+        if ($this->mode !== self::MODE_EVERYONE) {
             return $this->recipients()->whereKey($owner->id)->exists();
         }
 

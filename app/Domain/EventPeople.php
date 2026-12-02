@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 class EventPeople
 {
-    public function __construct(private Visibility $visibility) {}
+    public function __construct(private Visibility $visibility, private Draws $draws) {}
 
     /**
      * @return Collection<int, object{user: User, list: ?GiftList, manage: bool, published: bool, count: int, free: int}>
@@ -30,8 +30,17 @@ class EventPeople
             ->merge(DB::table('circle_members')->whereIn('circle_id', $eventCircleIds)->whereIn('user_id', $childIds)->pluck('user_id'))
             ->push($viewer->id)
             ->unique();
-        if ($event->mode === Event::MODE_RECIPIENTS) {
+        if ($event->mode !== Event::MODE_EVERYONE) {
             $ids = $ids->intersect($event->recipients()->pluck('users.id'));
+        }
+        if ($event->mode === Event::MODE_DRAW) {
+            // Tirage au sort : sa propre liste, celles qu'on gère, et celle de la personne découverte.
+            $draw = $this->draws->myDraw($event, $viewer);
+            $ids = $ids->filter(fn ($id) => $id === $viewer->id || $childIds->contains($id))
+                ->merge($draw?->revealed_at ? [$draw->receiver_id] : [])->unique();
+        }
+        if ($event->mode === Event::MODE_SURPRISE) {
+            $ids = $ids->reject(fn ($id) => $id === $viewer->id);
         }
 
         $lists = GiftList::where('event_id', $event->id)->whereIn('owner_id', $ids)->get()->keyBy('owner_id');

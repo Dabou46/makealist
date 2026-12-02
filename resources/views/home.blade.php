@@ -17,7 +17,7 @@
   @else
     {{-- Démarrage rapide : chaque occasion pré-remplit le formulaire du nouvel événement. --}}
     <div class="quick-start" aria-label="Nouvel événement">
-      @foreach (\App\Models\Event::TYPES as $type => $label)
+      @foreach (\App\Domain\EventTypes::labels() as $type => $label)
         <a href="{{ route('events.create', ['type' => $type]) }}">@include('partials.occasion-icon', ['type' => $type]) {{ $label }}</a>
       @endforeach
     </div>

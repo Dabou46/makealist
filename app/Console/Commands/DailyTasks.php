@@ -2,23 +2,25 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Reminders;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Tâche quotidienne, lancée par la tâche planifiée OVH (une fois par jour) :
  *   php artisan makealist:daily
- * Vide ce qui reste dans la file d'e-mails et nettoie les jetons expirés.
- * Les rappels (liste vide à J-45 / J-20, J-10) s'y ajouteront avec le transfert du cœur.
+ * Met en file les rappels des événements datés (App\Domain\Reminders), vide la file d'e-mails
+ * et nettoie les jetons expirés.
  */
 class DailyTasks extends Command
 {
     protected $signature = 'makealist:daily';
 
-    protected $description = 'Tâches quotidiennes : file d\'e-mails, nettoyage des jetons (rappels à venir)';
+    protected $description = 'Tâches quotidiennes : rappels, file d\'e-mails, nettoyage des jetons';
 
-    public function handle(): int
+    public function handle(Reminders $reminders): int
     {
+        $this->info('Rappels mis en file : '.$reminders->run().'.');
         $this->call('queue:work', ['--stop-when-empty' => true, '--max-time' => 240, '--tries' => 5]);
 
         $tokens = DB::table('login_tokens')->where('expires_at', '<', now()->subDays(7))->delete();
